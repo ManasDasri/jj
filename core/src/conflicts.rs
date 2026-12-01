@@ -474,7 +474,16 @@ impl MaterializedMergeResult {
         labels: ConflictLabels,
         merge_options: &MergeOptions,
     ) -> Self {
-        let merge_result = files::merge_hunks(contents, merge_options);
+        // Don't attempt to merge the file hunks if there are empty terms. In
+        // most cases, this would already prevent any hunks from being resolved.
+        // But in cases where one term was absent and the other term was just
+        // empty, merging hunks could cause the file content to be resolved,
+        // leading to confusing conflicts for the user.
+        let merge_result = if contents.iter().any(|contents| contents.as_ref().is_empty()) {
+            MergeResult::Conflict(vec![contents.map(|content| content.as_ref().into())])
+        } else {
+            files::merge_hunks(contents, merge_options)
+        };
         let marker_len = choose_materialized_conflict_marker_len(contents);
         let eol = detect_eol(contents);
         Self {
