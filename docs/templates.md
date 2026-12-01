@@ -23,6 +23,32 @@ available as keywords. For example:
 * In `jj file list`, `self` is [the `TreeEntry` type](#treeentry-type), so
   `path` is equivalent to `self.path()`.
 
+## Scoping rules
+
+Jujutsu attempts to resolve an identifier in an expression in the following
+order:
+
+1. The innermost lambda parameter or function/pattern alias parameter.
+   * Parameters shadow outer parameters or aliases of the same name, and nested
+     parameters similarly shadow those as well.
+   * Alias parameters are scoped only to their own definition and do not leak
+     into nested aliases. Lambda parameters stay in scope within the nested
+     aliases and continue shadowing outer symbols.
+2. Global [symbol aliases](#configuration).
+3. The top-level `self` variable, or 0-argument keywords on it.
+   * Even if `self` is shadowed by a lambda parameter or template alias, bare
+     0-argument keywords (e.g., `commit_id`) still look up methods on the
+     top-level `self` context object, not the shadowed value.
+
+Local names (such as parameters) and function/pattern names have separate
+namespaces, so they can never shadow each other; e.g., a lambda parameter `x`
+does not interfere with a function alias `x(...)`.
+
+Template aliases act like macros and are expanded before template evaluation.
+This means an alias body may reference symbols from its callsite, including
+implicit 0-argument keywords and in-scope lambda parameters. Any alias
+parameters are substituted directly into the alias body.
+
 ## Operators
 
 The following operators are supported. `x` and `y` below can be any expression.
@@ -129,9 +155,8 @@ The following functions are defined.
   `Any`.
 * `with(values..., |names...| body)`: Binds each value expression to its
   respective lambda parameter, returning the lambda evaluated with the new name
-  bindings. The expressions are re-evaluated at every use of bound names, so
-  this is effectively the same as defining temporary template aliases with local
-  scoping rules.
+  bindings. The expressions are re-evaluated at every use of the bound names, so
+  there is no performance benefit.
 * `coalesce(content: Template...) -> Template`: Returns the first **non-empty**
   content.
 * `concat(content: Template...) -> Template`:
@@ -965,8 +990,11 @@ New keywords, functions, and `<name>:<value>` patterns can be defined as
 aliases, by using any combination of the predefined keywords/functions and other
 aliases.
 
-Alias functions can be overloaded by the number of parameters. However, builtin
-functions will be shadowed by name, and can't co-exist with aliases.
+Alias functions can be overloaded by the number of parameters. However, built-in
+functions will be completely shadowed by name, and can't co-exist with function
+aliases (so defining `template-aliases.'if(a)'` will make `if(cond, expr)` a
+parse error). Template aliases act like macros and are expanded before
+evaluation; see [scoping rules](#scoping-rules).
 
 For example:
 
